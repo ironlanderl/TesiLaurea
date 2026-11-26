@@ -1,7 +1,8 @@
 import random
-import time
+from datetime import datetime, timedelta
 from logging import Logger
 from threading import Thread
+from time import sleep
 from typing import Required, TypedDict
 
 from checker import Checker
@@ -11,7 +12,7 @@ from utils import Action, get_logger
 class ThreadDict(TypedDict):
     thread: Required[Thread]
     rng_wait: Required[float]
-    wait: Required[float]
+    wait: Required[timedelta]
 
 
 class Scheduler:
@@ -63,7 +64,7 @@ class Scheduler:
                                 name=f"{checker.name}_{team}_{action.name}",
                             ),
                             rng_wait=random.uniform(self.min_time, self.tick_time - checker.get_biggest_timeout()),
-                            wait=-1,
+                            wait=timedelta(seconds=-1),
                         )
                         thread_info.append(checker_thread)
                     elif action == Action.PUT_FLAG:
@@ -77,7 +78,7 @@ class Scheduler:
                                 name=f"{checker.name}_{team}_{action.name}",
                             ),
                             rng_wait=random.uniform(self.min_time, self.tick_time - checker.get_biggest_timeout()),
-                            wait=-1,
+                            wait=timedelta(seconds=-1),
                         )
                         thread_info.append(checker_thread)
                     elif action == Action.GET_FLAG:
@@ -92,7 +93,7 @@ class Scheduler:
                                     name=f"{checker.name}_{team}_{action.name}",
                                 ),
                                 rng_wait=random.uniform(self.min_time, self.tick_time - checker.get_biggest_timeout()),
-                                wait=-1,
+                                wait=timedelta(seconds=-1),
                             )
                             thread_info.append(checker_thread)
 
@@ -103,15 +104,21 @@ class Scheduler:
         for i, v in enumerate(threads_sorted):
             # Skip first item
             if i == 0:
-                v["wait"] = v["rng_wait"]
+                v["wait"] = timedelta(seconds=v["rng_wait"])
                 continue
 
-            v["wait"] = v["rng_wait"] - threads_sorted[i - 1]["rng_wait"]
+            v["wait"] = timedelta(seconds=v["rng_wait"] - threads_sorted[i - 1]["rng_wait"])
 
         # We can now start the main calling loop
+        main_start_time = datetime.now()
         for thread in threads_sorted:
-            self.logger.info(f"Sleeping for {thread['wait']} and then starting {thread['thread'].name}")
-            time.sleep(thread["wait"])
+            target_time = main_start_time + thread["wait"]
+            time_to_wait = target_time - datetime.now()
+
+            if time_to_wait > timedelta(seconds=0):
+                sleep(time_to_wait.total_seconds())
+
+            self.logger.info(f"Starting thread {thread['thread'].name}")
             thread["thread"].start()
 
         # Every thread should be done, but should probably still check
